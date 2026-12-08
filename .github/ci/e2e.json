@@ -86,6 +86,7 @@
       "crates/",
       "apps/worker-executions/",
       "apps/worker-mails/",
+      "apps/schedule-maintenance/",
       "Cargo.toml",
       "Cargo.lock",
       ".cargo/",
