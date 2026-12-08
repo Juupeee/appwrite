@@ -1122,9 +1122,12 @@ Http::init()
             if (version_compare($requestFormat, '2.0.0', '<')) {
                 $request->addFilter(new RequestV27());
             }
-            if (version_compare($requestFormat, '3.0.0', '<')) {
+            if (version_compare($requestFormat, '2.8.0', '<')) {
                 $request->addFilter(new RequestV28());
             }
+        }
+        if (!$requestFormat || version_compare($requestFormat, '2.8.0', '>=')) {
+            $request->addFilter(new RequestV28());
         }
 
         $localeParam = (string) $request->getParam('locale', $request->getHeaderLine('x-appwrite-locale', ''));
@@ -1149,7 +1152,7 @@ Http::init()
          */
         $responseFormat = $request->getHeaderLine('x-appwrite-response-format', System::getEnv('_APP_SYSTEM_RESPONSE_FORMAT', ''));
         if ($responseFormat) {
-            if (version_compare($responseFormat, '3.0.0', '<')) {
+            if (version_compare($responseFormat, '2.8.0', '<')) {
                 $response->addFilter(new ResponseV30());
             }
             if (version_compare($responseFormat, '2.4.0', '<')) {
