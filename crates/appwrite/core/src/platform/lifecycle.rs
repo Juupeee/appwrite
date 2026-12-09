@@ -216,6 +216,7 @@ async fn serve(platform: &Platform, request: Request, route: Arc<Route>, params:
             .then_some(context.route.path),
         project: context.project.id.clone(),
         user: context.user.as_ref().map(UserSize::from).unwrap_or_default(),
+        mode: context.mode.name(),
     };
     let mut response = finalize(context, result);
     response.extensions_mut().insert(matched);
@@ -242,12 +243,13 @@ pub(super) async fn authenticate(context: &mut Context) -> Result<()> {
     // the platform database instead of two. The project's failure still comes first.
     let domain = hostnames::origin_domain(&context.request);
     let (supplied_project, rule) = futures_util::future::join(
-        resources::project::resolve(context, &platform_db, &header_project),
+        resources::project::resolve(context, &platform_db),
         hostnames::rule_document(&state, &platform_db, domain.as_deref()),
     )
     .await;
     let supplied_project = supplied_project?;
-    context.rule = hostnames::rule_for(&state, &context.project, rule?);
+    let rule = rule?;
+    context.rule = hostnames::rule_for(&state, &context.project, &rule);
     // After the rule, which only reads the platform database: a refusal keeps the custom
     // domain's CORS headers, as PHP's error hook resolves the rule for them. The hook may serve
     // another project in place of the one named (`projectId`, which the mode and the key's
@@ -268,6 +270,11 @@ pub(super) async fn authenticate(context: &mut Context) -> Result<()> {
             found: &mut context.project_found,
         })
         .await?;
+    // PHP's `rule` resource reads the project the request acts in: a custom domain of the
+    // project served in place of the one named (a Cloud environment's site) is its origin.
+    if context.project.id != named {
+        context.rule = hostnames::rule_for(&state, &context.project, &rule);
+    }
     resources::mode::resolve(context, &supplied_project, &named);
     state.hooks.credentials(context, Credential::Mode).await?;
     admin_console::admin_console(context)?;
@@ -290,7 +297,7 @@ pub(super) async fn authenticate(context: &mut Context) -> Result<()> {
     // The hooks routes opt into, in PHP's order.
     abuse::abuse(context).await?;
     context::context(context).await?;
-    session_active::session_active(context)?;
+    session_active::session_active(context).await?;
     mfa_fresh::mfa_fresh(context)?;
     recent_session::recent_session(context)?;
     auth_methods::auth_methods(context).await?;
